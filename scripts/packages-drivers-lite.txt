@@ -1,0 +1,9 @@
+# Lite driver stack: auto-detection kept, printer stack REMOVED (on-demand via NX Driver Check)
+linux-firmware
+intel-microcode
+amd64-microcode
+ubuntu-drivers-common
+dkms
+fwupd
+pciutils
+usbutils

@@ -1,0 +1,4 @@
+work/
+output/*.iso
+qa/*/qemu.pid
+__pycache__/

@@ -1,0 +1,12 @@
+NAME="NX OS"
+PRETTY_NAME="NX OS 1.0"
+ID=nxos
+ID_LIKE="ubuntu debian"
+VERSION="1.0"
+VERSION_ID="1.0"
+VERSION_CODENAME=noble
+HOME_URL="https://github.com/nxeacademy/nx-os"
+SUPPORT_URL="https://github.com/nxeacademy/nx-os/issues"
+BUG_REPORT_URL="https://github.com/nxeacademy/nx-os/issues"
+LOGO=nx-logo
+UBUNTU_CODENAME=noble

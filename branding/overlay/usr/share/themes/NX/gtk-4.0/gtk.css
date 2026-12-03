@@ -1,0 +1,54 @@
+/* NX OS — GTK3 theme. Palette: navy #0A0D29, panel #171D42, violet #7328FA, blue #2563EB, green #23C71B */
+@define-color nx_bg #10122e;
+@define-color nx_bg_alt #171d42;
+@define-color nx_base #0d0f2a;
+@define-color nx_fg #eef0ff;
+@define-color nx_fg_dim #a8b2e6;
+@define-color nx_accent #7328fa;
+@define-color nx_accent2 #2563eb;
+@define-color nx_green #23c71b;
+@define-color nx_border #2b3163;
+@define-color theme_bg_color @nx_bg;
+@define-color theme_fg_color @nx_fg;
+@define-color theme_base_color @nx_base;
+@define-color theme_text_color @nx_fg;
+@define-color theme_selected_bg_color @nx_accent;
+@define-color theme_selected_fg_color #ffffff;
+@define-color theme_tooltip_bg_color @nx_bg_alt;
+@define-color theme_tooltip_fg_color @nx_fg;
+
+* { -GtkWidget-link-color: #8fb0ff; }
+window, .background { background-color: @nx_bg; color: @nx_fg; }
+headerbar { background: linear-gradient(to bottom, #1b2150, @nx_bg_alt); color: @nx_fg; border-bottom: 1px solid @nx_border; box-shadow: none; }
+headerbar .title { font-weight: bold; }
+button { background: linear-gradient(to bottom, #232861, #1a1e47); border: 1px solid @nx_border; border-radius: 8px; color: @nx_fg; padding: 5px 12px; box-shadow: none; }
+button:hover { background: linear-gradient(to bottom, #2c3272, #21255a); }
+button:active, button:checked { background: @nx_accent; color: #fff; border-color: @nx_accent; }
+button.suggested-action { background: linear-gradient(to bottom, @nx_accent, @nx_accent2); color: #fff; border-color: @nx_accent2; }
+button.destructive-action { background: #b3232f; color: #fff; }
+entry, spinbutton, textview text { background-color: @nx_base; color: @nx_fg; border: 1px solid @nx_border; border-radius: 8px; caret-color: @nx_accent; }
+entry:focus, spinbutton:focus { border-color: @nx_accent; box-shadow: 0 0 0 2px alpha(@nx_accent, 0.35); }
+selection, *:selected { background-color: @nx_accent; color: #fff; }
+.view, treeview, list, .content-view { background-color: @nx_base; color: @nx_fg; }
+.view:hover, row:hover { background-color: alpha(@nx_accent, 0.14); }
+row:selected, .view:selected { background-color: @nx_accent; color: #fff; }
+.sidebar, .sidebar .view { background-color: @nx_bg_alt; color: @nx_fg; }
+.sidebar row:selected { background: linear-gradient(to right, @nx_accent, @nx_accent2); color: #fff; }
+notebook > header { background-color: @nx_bg_alt; border-color: @nx_border; }
+notebook tab:checked { background-color: @nx_bg; box-shadow: inset 0 -3px @nx_accent; }
+switch { background-color: #2b3163; border-radius: 999px; }
+switch:checked { background-color: @nx_green; }
+check, radio { color: @nx_fg; }
+check:checked, radio:checked { background-color: @nx_accent; color: #fff; }
+progressbar progress { background: linear-gradient(to right, @nx_accent, @nx_accent2); border-radius: 6px; }
+progressbar trough { background-color: #23265a; border-radius: 6px; }
+scale highlight { background-color: @nx_accent; }
+scrollbar slider { background-color: #3a4080; border-radius: 999px; min-width: 8px; min-height: 8px; }
+scrollbar slider:hover { background-color: @nx_accent; }
+popover, menu, .context-menu { background-color: @nx_bg_alt; color: @nx_fg; border: 1px solid @nx_border; border-radius: 10px; }
+menuitem:hover, modelbutton:hover { background-color: @nx_accent; color: #fff; }
+tooltip { background-color: @nx_bg_alt; color: @nx_fg; border: 1px solid @nx_border; border-radius: 8px; }
+frame, .frame { border-color: @nx_border; }
+separator { background-color: @nx_border; }
+label.dim-label, .dim-label { color: @nx_fg_dim; }
+.osd { background-color: alpha(@nx_bg_alt, 0.92); color: @nx_fg; border-radius: 12px; }

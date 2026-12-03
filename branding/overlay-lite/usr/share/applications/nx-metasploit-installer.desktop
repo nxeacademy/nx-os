@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Metasploit (Optional)
+Comment=On-demand installer — official Rapid7 route. Authorized testing only. Not preinstalled.
+Exec=xfce4-terminal --title="Installing Metasploit (optional)" -e "sudo /usr/local/bin/nx-install-metasploit; echo; echo Press Enter to close; read _"
+Icon=nx-welcome
+Categories=System;Security;

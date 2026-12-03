@@ -1,0 +1,17 @@
+# NX OS GRUB theme
+title-text: "NX OS"
+desktop-image: "background.png"
+desktop-color: "#0a0d29"
+terminal-font: "Unifont Regular 16"
++ boot_menu {
+  left = 28%  width = 44%  top = 32%  height = 40%
+  item_font = "Unifont Regular 16"
+  item_color = "#a8b2e6"
+  selected_item_color = "#ffffff"
+  item_height = 34  item_spacing = 6  item_padding = 8
+  selected_item_pixmap_style = "select_*.png"
+}
++ label { top = 12%  left = 0  width = 100%  align = "center"
+  text = "NX OS 1.0"  font = "Unifont Bold 32"  color = "#eef0ff" }
++ progress_bar { id = "__timeout__"  left = 28%  width = 44%  top = 78%  height = 6
+  fg_color = "#7328fa"  bg_color = "#23265a"  border_color = "#2b3163" }

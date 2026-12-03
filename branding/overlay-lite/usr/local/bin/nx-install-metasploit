@@ -1,0 +1,20 @@
+#!/bin/bash
+# NX OS Lite — OPTIONAL on-demand Metasploit installer module.
+# Metasploit is NOT preinstalled in NX OS Lite. This module installs it via the
+# OFFICIAL Rapid7 route (their msfinstall script adds the apt.rapid7.com repo
+# and installs the metasploit-framework package). Needs root + network.
+# For authorized security testing only.
+set -u
+echo "== NX OS Lite — Metasploit (optional) installer =="
+echo "Source: official Rapid7 installer (apt.rapid7.com). Authorized testing only."
+if [ "$(id -u)" != 0 ]; then echo "Run with sudo: sudo nx-install-metasploit"; exit 1; fi
+command -v curl >/dev/null || { echo "curl is required: sudo apt install curl"; exit 1; }
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+cd "$TMP" || exit 1
+echo "-- downloading Rapid7's official msfinstall script..."
+curl -fsSL https://raw.githubusercontent.com/rapid7/metasploit-omnibus/master/config/templates/metasploit-framework-wrappers/msfupdate.erb -o msfinstall \
+  || { echo "DOWNLOAD FAILED (network?) — nothing installed."; exit 1; }
+chmod 755 msfinstall
+echo "-- running Rapid7 installer (adds apt.rapid7.com repo, installs metasploit-framework)..."
+./msfinstall || { echo "Rapid7 installer FAILED — see output above."; exit 1; }
+echo "-- done. Run it with: msfconsole"

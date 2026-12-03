@@ -1,0 +1,11 @@
+# Boss's driver order: firmware + auto-detection stack (both profiles)
+linux-firmware
+intel-microcode
+amd64-microcode
+ubuntu-drivers-common
+dkms
+fwupd
+pciutils
+usbutils
+cups
+printer-driver-gutenprint

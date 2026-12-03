@@ -1,0 +1,9 @@
+[org/gnome/desktop/interface]
+gtk-theme='NX'
+icon-theme='NX'
+cursor-theme='Adwaita'
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/nx/nx-wallpaper-lock.png'
+picture-uri-dark='file:///usr/share/backgrounds/nx/nx-wallpaper-lock.png'
+picture-options='zoom'

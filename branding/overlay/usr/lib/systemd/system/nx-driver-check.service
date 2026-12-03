@@ -1,0 +1,14 @@
+[Unit]
+Description=NX OS first-boot driver check (report only, never installs without consent)
+After=network-online.target multi-user.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/nx/driver-check-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nx-driver-check --report
+ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/nx && touch /var/lib/nx/driver-check-done'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

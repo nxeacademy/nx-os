@@ -1,0 +1,20 @@
+# Slim profile: bootable branded live system (kernel, live boot, NX identity/theme/driver stack)
+systemd-sysv
+linux-image-generic
+casper
+plymouth
+sudo
+bash-completion
+network-manager
+iproute2
+curl
+ca-certificates
+locales
+console-setup
+keyboard-configuration
+grub-pc-bin
+grub-efi-amd64-bin
+zstd
+fontconfig
+plymouth-label
+plymouth-themes

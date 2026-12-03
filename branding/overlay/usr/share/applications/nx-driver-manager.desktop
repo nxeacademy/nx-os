@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NX Driver Manager
+Comment=Detect hardware and review recommended drivers
+Exec=/usr/local/bin/nx-driver-check --report
+Icon=nx-driver-manager
+Terminal=true
+Categories=System;Settings;

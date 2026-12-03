@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to NX OS
+Comment=Start here — what NX OS is and where things live
+Exec=/usr/local/bin/nx-welcome
+Icon=nx-welcome
+Categories=System;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=NX Driver Check
+Comment=Checks your hardware drivers on first login
+Exec=/usr/local/bin/nx-driver-check --report
+Terminal=true
+OnlyShowIn=XFCE;

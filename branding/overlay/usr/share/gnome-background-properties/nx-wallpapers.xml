@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>NX Aurora</name>
+    <filename>/usr/share/backgrounds/nx/nx-wallpaper.png</filename>
+    <options>zoom</options>
+    <pcolor>#0a0d29</pcolor>
+    <scolor>#171d42</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>NX Aurora Lock</name>
+    <filename>/usr/share/backgrounds/nx/nx-wallpaper-lock.png</filename>
+    <options>zoom</options>
+    <pcolor>#05061</pcolor>
+    <scolor>#100c30</scolor>
+  </wallpaper>
+</wallpapers>

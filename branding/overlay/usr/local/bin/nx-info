@@ -1,0 +1,7 @@
+#!/bin/bash
+. /etc/os-release
+echo "  $PRETTY_NAME"
+echo "  Kernel : $(uname -r)  Arch: $(uname -m)"
+echo "  CPU    : $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //')"
+echo "  Memory : $(free -h | awk '/^Mem:/{print $2}')"
+echo "  Theme  : GTK=$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null || echo n/a) Icons=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null || echo n/a)"

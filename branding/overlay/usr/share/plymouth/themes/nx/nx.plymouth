@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NX
+Description=NX OS boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nx
+ScriptFile=/usr/share/plymouth/themes/nx/nx.script

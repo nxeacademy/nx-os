@@ -1,0 +1,49 @@
+#!/bin/bash
+# NX Welcome (Lite) — first-boot greeter with on-demand module installers.
+# GUI (zenity menu) if available, else terminal text.
+INFO="Welcome to NX OS Lite 1.0
+
+Simple. Fast. Yours. — the light edition: XFCE desktop, NX theme, runs on 2 GB RAM.
+
+• Drivers were checked automatically — open 'NX Driver Manager' any time to review.
+• Install anything: Synaptic Package Manager (GUI) or 'sudo apt install <name>'.
+  Full Ubuntu repositories are enabled (main, restricted, universe, multiverse).
+• Printer support is on-demand: plug in a printer and NX Driver Check offers it.
+
+SECURITY TOOLS (preinstalled): nmap, tcpdump.
+Authorized testing only — use them solely on systems you own or have explicit
+permission to test.
+OPTIONAL: Metasploit is NOT preinstalled. You can install it on demand from
+this Welcome screen (official Rapid7 installer, needs network).
+
+Report issues: https://github.com/nxeacademy/nx-os/issues"
+if command -v zenity >/dev/null && [ -n "${DISPLAY:-}" ]; then
+  while true; do
+    CHOICE=$(zenity --list --title="Welcome to NX OS Lite" --width=520 --height=340 \
+      --text="Simple. Fast. Yours. — choose an action:" --hide-header \
+      --column="Action" \
+      "About NX OS Lite" \
+      "Install Metasploit (optional, on-demand)" \
+      "Install printer support (on-demand)" \
+      "Run NX Driver Check" \
+      "Close" 2>/dev/null) || break
+    case "$CHOICE" in
+      "About NX OS Lite") zenity --info --title="About NX OS Lite" --width=520 --text="$INFO" 2>/dev/null ;;
+      "Install Metasploit (optional, on-demand)")
+        TERMCMD=""
+        for t in xfce4-terminal gnome-terminal xterm; do command -v "$t" >/dev/null && { TERMCMD="$t"; break; }; done
+        if [ -n "$TERMCMD" ]; then "$TERMCMD" --title="Installing Metasploit (optional)" -e "sudo /usr/local/bin/nx-install-metasploit; echo; echo Press Enter to close; read _" 2>/dev/null \
+          || zenity --error --text="Could not open a terminal. Run: sudo nx-install-metasploit" 2>/dev/null
+        else zenity --info --text="Run in a terminal: sudo nx-install-metasploit" 2>/dev/null; fi ;;
+      "Install printer support (on-demand)")
+        TERMCMD=""
+        for t in xfce4-terminal gnome-terminal xterm; do command -v "$t" >/dev/null && { TERMCMD="$t"; break; }; done
+        if [ -n "$TERMCMD" ]; then "$TERMCMD" --title="Installing printer support" -e "sudo /usr/local/bin/nx-driver-check --install-printer; echo; echo Press Enter to close; read _" 2>/dev/null || true
+        else zenity --info --text="Run in a terminal: sudo nx-driver-check --install-printer" 2>/dev/null; fi ;;
+      "Run NX Driver Check") /usr/local/bin/nx-driver-check --report 2>/dev/null | zenity --text-info --title="NX Driver Check" --width=560 --height=380 2>/dev/null ;;
+      *) break ;;
+    esac
+  done
+else
+  echo "$INFO"
+fi

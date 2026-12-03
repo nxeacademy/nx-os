@@ -1,0 +1,18 @@
+# Full profile: complete NX OS desktop (run on a builder with >=20 GB free disk)
+ubuntu-desktop-minimal
+gdm3
+gnome-shell-extension-ubuntu-dock
+firefox
+gnome-software
+gnome-terminal
+nautilus
+gnome-text-editor
+gnome-calculator
+gnome-calendar
+eog
+totem
+gnome-screenshot
+calamares
+calamares-settings-ubuntu-common
+zenity
+language-pack-gnome-en

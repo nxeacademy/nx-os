@@ -1,0 +1,35 @@
+# Lite profile: NX OS Lite desktop — XFCE (light) instead of GNOME
+# Target: ISO ~700 MB-1 GB, installed ~1.8-2.5 GB, idle RAM ~600 MB-1 GB
+xfce4
+xfce4-panel
+xfce4-session
+xfce4-settings
+xfwm4
+xfdesktop4
+thunar
+xfce4-terminal
+xfce4-taskmanager
+xfce4-power-manager
+xfce4-notifyd
+xfce4-screenshooter
+mousepad
+ristretto
+lightdm
+lightdm-gtk-greeter
+network-manager-gnome
+blueman
+pavucontrol
+pipewire
+wireplumber
+xorg
+zenity
+# Boss's order (2026-12-04): only these ethical-hacking tools preinstalled in Lite
+nmap
+tcpdump
+# Boss's order: full APT access — install anything by command AND GUI
+synaptic
+software-properties-gtk
+gdebi
+calamares
+calamares-settings-ubuntu-common
+language-pack-en

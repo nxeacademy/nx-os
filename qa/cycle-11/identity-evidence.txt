@@ -1,0 +1,1 @@
+NX OS 1.0 nx ttyS0

@@ -1,0 +1,21 @@
+---
+componentName: nx
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 800px,520px
+windowPlacement: center
+sidebarTextSelect: "#171d42"
+sidebarTextHighlight: "#7328fa"
+sidebarBackground: "#0a0d29"
+sidebarText: "#ffffff"
+titlebarBackground: "#171d42"
+titlebarForeground: "#ffffff"
+titlebarText: "#ffffff"
+images:
+    - productLogo: "logo.png"
+      productIcon: "logo.png"
+      productWelcome: "welcome.png"
+slideshow: "slideshow.qml"
+slideshowAPI: 2
+stylesheet: "stylesheet.qss"

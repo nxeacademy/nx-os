@@ -1,0 +1,14 @@
+#!/bin/bash
+# NX Welcome — first-boot greeter. GUI (zenity) if available, else terminal text.
+MSG="Welcome to NX OS 1.0
+
+Simple. Fast. Yours.
+
+• Your drivers were checked automatically — open 'NX Driver Manager' any time to review.
+• Make it yours: Settings > Appearance uses the NX theme by default.
+• Future NX tools will live in /opt/nx-modules.
+
+Report issues: https://github.com/nxeacademy/nx-os/issues"
+if command -v zenity >/dev/null && [ -n "${DISPLAY:-}" ]; then
+  zenity --info --title="Welcome to NX OS" --width=440 --text="$MSG" 2>/dev/null || echo "$MSG"
+else echo "$MSG"; fi

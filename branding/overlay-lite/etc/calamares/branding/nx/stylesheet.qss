@@ -1,0 +1,5 @@
+/* NX OS Lite — Calamares stylesheet */
+QWidget { background-color: #0a0d29; color: #ffffff; }
+QLabel { color: #ffffff; }
+QPushButton { background-color: #7328fa; color: #ffffff; border-radius: 6px; padding: 6px 14px; }
+QPushButton:hover { background-color: #8a4dff; }

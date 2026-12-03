@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=NX
+Comment=NX OS signature theme — deep navy and violet
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=NX
+MetacityTheme=NX
+IconTheme=NX
+CursorTheme=Adwaita

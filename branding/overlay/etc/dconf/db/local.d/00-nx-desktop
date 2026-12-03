@@ -1,0 +1,39 @@
+[org/gnome/desktop/interface]
+gtk-theme='NX'
+icon-theme='NX'
+cursor-theme='Adwaita'
+color-scheme='prefer-dark'
+accent-color='purple'
+font-name='Ubuntu 11'
+clock-show-weekday=true
+show-battery-percentage=true
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/nx/nx-wallpaper.png'
+picture-uri-dark='file:///usr/share/backgrounds/nx/nx-wallpaper.png'
+picture-options='zoom'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/nx/nx-wallpaper-lock.png'
+lock-enabled=true
+
+[org/gnome/desktop/session]
+idle-delay=uint32 600
+
+[org/gnome/shell]
+favorite-apps=['nx-welcome.desktop', 'org.gnome.Nautilus.desktop', 'firefox.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Software.desktop', 'nx-driver-manager.desktop']
+
+[org/gnome/shell/extensions/dash-to-dock]
+dock-position='LEFT'
+dock-fixed=true
+extend-height=true
+background-color='#171d42'
+background-opacity=0.9
+custom-theme-shrink=true
+show-apps-at-top=true
+running-indicator-style='DOTS'
+unity-backlit-items=false
+
+[org/gnome/desktop/wm/preferences]
+titlebar-font='Ubuntu Bold 11'
+button-layout=':minimize,maximize,close'

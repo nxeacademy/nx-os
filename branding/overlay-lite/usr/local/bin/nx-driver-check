@@ -1,0 +1,57 @@
+#!/bin/bash
+# NX Driver Check (Lite) — detects hardware and reports/recommends drivers honestly.
+# Modes: --report (default, no changes), --install (ubuntu-drivers autoinstall, needs root+network)
+# Lite difference: the printer stack (CUPS + gutenprint) is NOT preinstalled. If a
+# printer is detected and CUPS is missing, it is offered/installed ON DEMAND here.
+LOG="${NX_DRIVER_LOG:-/var/log/nx-driver-check.log}"
+say() { echo "[nx-driver-check] $*"; echo "[nx-driver-check] $*" >>"$LOG" 2>/dev/null || true; }
+mkdir -p "$(dirname "$LOG")" 2>/dev/null || LOG="$HOME/.nx-driver-check.log"
+: >>"$LOG" 2>/dev/null || LOG="$HOME/.nx-driver-check.log"
+say "=== NX Driver Check $(date -Is 2>/dev/null) ==="
+say "OS: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}")  Kernel: $(uname -r)"
+MISSING=0
+for pkg in linux-firmware ubuntu-drivers-common dkms; do
+  if dpkg -s "$pkg" >/dev/null 2>&1; then say "present: $pkg"; else say "MISSING package: $pkg"; MISSING=1; fi
+done
+if command -v lspci >/dev/null; then
+  say "PCI hardware:"; lspci -nnk 2>/dev/null | grep -E '^[0-9]|Kernel driver in use' | sed 's/^/  /' | while read -r l; do echo "$l" >>"$LOG"; done
+  lspci 2>/dev/null | grep -qi nvidia && say "NVIDIA GPU detected — proprietary driver available via: sudo ubuntu-drivers autoinstall"
+  lspci 2>/dev/null | grep -qiE 'wireless|network controller' && say "Wi-Fi hardware detected"
+fi
+if command -v ubuntu-drivers >/dev/null; then
+  say "ubuntu-drivers recommendations:"; ubuntu-drivers devices 2>/dev/null | sed 's/^/  /' | tee -a "$LOG" >/dev/null
+  REC=$(ubuntu-drivers devices 2>/dev/null | grep -c 'recommended' || true)
+  say "recommended driver entries: ${REC:-0}"
+else
+  say "ubuntu-drivers not available — install ubuntu-drivers-common"; MISSING=1
+fi
+command -v fwupdmgr >/dev/null && { say "firmware updates (fwupd):"; fwupdmgr get-devices 2>/dev/null | head -5 | sed 's/^/  /' >>"$LOG"; }
+# --- Printer handling (Lite: on-demand, not preinstalled) ---
+PRINTER=0
+if command -v lsusb >/dev/null 2>&1 && lsusb 2>/dev/null | grep -qiE 'printer|hewlett|epson|canon|brother|lexmark|xerox|samsung.*print'; then PRINTER=1; fi
+if command -v lpstat >/dev/null 2>&1 && lpstat -a 2>/dev/null | grep -q .; then PRINTER=1; fi
+if [ "$PRINTER" = 1 ]; then
+  say "Printer detected"
+  if dpkg -s cups >/dev/null 2>&1; then
+    say "print stack present: cups"
+  else
+    say "print stack NOT preinstalled in NX OS Lite — install on demand: sudo /usr/local/bin/nx-driver-check --install-printer"
+    if [ "${1:-}" = "--install-printer" ]; then
+      if [ "$(id -u)" = 0 ]; then
+        say "installing print stack on demand (cups printer-driver-gutenprint)..."
+        apt-get update -qq 2>>"$LOG" && apt-get install -y cups printer-driver-gutenprint 2>&1 | tail -3 >>"$LOG" \
+          && say "print stack installed (CUPS service: systemctl enable --now cups)" \
+          || say "print stack install FAILED (network/repository?) — see $LOG"
+      else say "--install-printer needs root; skipped"; fi
+    fi
+  fi
+else
+  say "no printer detected — print stack stays uninstalled (Lite keeps it on-demand)"
+fi
+if [ "${1:-}" = "--install" ]; then
+  if [ "$(id -u)" = 0 ] && command -v ubuntu-drivers >/dev/null; then
+    say "installing recommended drivers..."; ubuntu-drivers autoinstall 2>&1 | tail -3 >>"$LOG"; say "autoinstall finished (reboot may be required)"
+  else say "--install needs root and ubuntu-drivers; skipped"; fi
+fi
+[ "$MISSING" = 0 ] && say "RESULT: core driver stack present" || say "RESULT: some driver components missing (see above)"
+say "full log: $LOG"
