@@ -48,6 +48,7 @@ fi
 mount -t proc proc "$ROOTFS/proc" 2>/dev/null || true
 chroot "$ROOTFS" dconf update 2>/dev/null || echo "WARN: dconf not in rootfs (slim) — defaults ship as files and compile on full installs"
 umount -lf "$ROOTFS/proc" 2>/dev/null || true
+mkdir -p "$ROOTFS/var/crash"  # casper-bottom expects it; avoids live-boot warnings
 # Regenerate initramfs AFTER branding so casper + the NX plymouth theme are baked in
 KV=$(ls "$ROOTFS/boot" | grep -oE 'vmlinuz-.*' | head -1 | sed 's/vmlinuz-//')
 mount -t proc proc "$ROOTFS/proc" 2>/dev/null || true

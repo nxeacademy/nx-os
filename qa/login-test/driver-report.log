@@ -1,0 +1,32 @@
+cat /var/log/nx-driver-check.log
+[?2004l[nx-driver-check] === NX Driver Check 2026-12-03T23:48:04+00:00 ===
+[nx-driver-check] OS: NX OS 1.0  Kernel: 6.8.0-31-generic
+[nx-driver-check] present: linux-firmware
+[nx-driver-check] present: ubuntu-drivers-common
+[nx-driver-check] present: dkms
+[nx-driver-check] PCI hardware:
+00:00.0 Host bridge [0600]: Intel Corporation 440FX - 82441FX PMC [Natoma] [8086:1237] (rev 02)
+00:01.0 ISA bridge [0601]: Intel Corporation 82371SB PIIX3 ISA [Natoma/Triton II] [8086:7000]
+00:01.1 IDE interface [0101]: Intel Corporation 82371SB PIIX3 IDE [Natoma/Triton II] [8086:7010]
+Kernel driver in use: ata_piix
+00:01.3 Bridge [0680]: Intel Corporation 82371AB/EB/MB PIIX4 ACPI [8086:7113] (rev 03)
+Kernel driver in use: piix4_smbus
+00:02.0 VGA compatible controller [0300]: Device [1234:1111] (rev 02)
+Kernel driver in use: bochs-drm
+00:03.0 Ethernet controller [0200]: Intel Corporation 82540EM Gigabit Ethernet Controller [8086:100e] (rev 03)
+Kernel driver in use: e1000
+[nx-driver-check] ubuntu-drivers recommendations:
+[nx-driver-check] recommended driver entries: 0
+[nx-driver-check] firmware updates (fwupd):
+  QEMU Standard PC (i440FX + PIIX, 1996)
+  │
+  ├─82540EM Gigabit Ethernet Controller (QEMU Virtual Machine):
+  │     Device ID:          8bc8891dabab35ae76292428f63359adabdb99de
+  │     Current version:    03
+[nx-driver-check] RESULT: core driver stack present
+[nx-driver-check] full log: /var/log/nx-driver-check.log
+[?2004hnxos@nx-os:~$ systemctl is-system-running; echo FINAL_STATE
+[?2004lrunning
+FINAL_STATE
+[?2004hnxos@nx-os:~$ 
+DONE9

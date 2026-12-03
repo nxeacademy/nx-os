@@ -26,7 +26,7 @@ for _ in range(50):
     except OSError: time.sleep(1)
 s.settimeout(2)
 buf = b""
-def read_until(pattern, timeout=420):
+def read_until(pattern, timeout=1500):
     global buf
     end = time.time() + timeout
     while time.time() < end:
@@ -38,6 +38,9 @@ def read_until(pattern, timeout=420):
     return False
 def send(line):
     s.sendall(line.encode() + b"\n"); time.sleep(1)
+# Default wait is long: on throttled shared-CPU hosts a TCG boot can take
+# >420s to reach the getty prompt (observed 2026-12-04); a short wait made
+# this check report false failures on healthy, still-booting images.
 ok = read_until(rb"login:")
 print("login prompt:", ok)
 send("nxos")
