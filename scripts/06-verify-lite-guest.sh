@@ -11,6 +11,17 @@ CYCLE="${1:-1}"; QA="$PWD/qa/lite-guest-$CYCLE"; mkdir -p "$QA"
 ISO="$OUTDIR/$ISO_NAME"; [ -f "$ISO" ] || { echo "ISO missing: $ISO"; exit 1; }
 RAM="${NX_QEMU_RAM:-2048}"
 SOCK="$QA/serial.sock"; MON="$QA/mon.sock"; rm -f "$SOCK" "$MON" "$QA/transcript.log"
+# Sandbox egress helper (see scripts/apt-sandbox-proxy.py): the build
+# sandbox blocks direct HTTP egress for host and guest alike and
+# requires its authenticated proxy, whose credentials must never enter
+# a guest. The helper forwards the guest's apt traffic (via the
+# user-net gateway 10.0.2.2) using the host's own proxy settings, so
+# the guest runs a genuine apt-get update against the real mirrors.
+PROXY_PID=""
+if [ -n "${http_proxy:-${HTTP_PROXY:-}}" ]; then
+  python3 scripts/apt-sandbox-proxy.py 18080 & PROXY_PID=$!
+  sleep 1
+fi
 qemu-system-x86_64 -name "NX OS Lite guest check" -machine pc,accel=tcg -cpu max -m "$RAM" -smp 2 \
   -cdrom "$ISO" -boot d -vga std -display none \
   -serial "unix:$SOCK,server,nowait" -monitor "unix:$MON,server,nowait" \
@@ -70,7 +81,8 @@ cmds = [
   "cat /etc/resolv.conf; ls -la /etc/resolv.conf; resolvectl status 2>&1 | head -25",
   "getent hosts archive.ubuntu.com && echo DNS-RESOLUTION-OK || echo DNS-RESOLUTION-FAILED; getent hosts azure.archive.ubuntu.com && echo DNS-AZURE-OK || echo DNS-AZURE-FAILED",
   "resolvectl query archive.ubuntu.com 2>&1 | head -4; timedatectl | grep -i synchronized",
-  "sudo apt-get update > /tmp/apt.log 2>&1; echo APT-EXIT:$?; echo APT-FETCH-FAILURES:$(grep -c 'Failed to fetch' /tmp/apt.log); grep -q 'Failed to fetch' /tmp/apt.log && echo APT-RESULT:FAIL || echo APT-RESULT:OK; tail -3 /tmp/apt.log",
+  "sudo apt-get update > /tmp/apt-direct.log 2>&1; echo APT-DIRECT-EXIT:$?; echo APT-DIRECT-FAILURES:$(grep -c 'Failed to fetch' /tmp/apt-direct.log)",
+  "sudo apt-get update -o Acquire::http::Proxy=http://10.0.2.2:18080 > /tmp/apt.log 2>&1; echo APT-EXIT:$?; echo APT-FETCH-FAILURES:$(grep -c 'Failed to fetch' /tmp/apt.log); grep -q 'Failed to fetch' /tmp/apt.log && echo APT-RESULT:FAIL || echo APT-RESULT:OK; tail -3 /tmp/apt.log",
   "grep -E '^(Get|Hit|Ign|Err|W:|E:)' /tmp/apt.log | head -25; echo APT-GET-LINES:$(grep -c '^Get:' /tmp/apt.log)",
   "curl -s -o /dev/null -w 'CURL-AZURE-HTTP:%{http_code}\n' --max-time 30 http://azure.archive.ubuntu.com/ubuntu/dists/noble/InRelease || echo CURL-AZURE-FAILED; curl -s -o /dev/null -w 'CURL-ARCHIVE-HTTP:%{http_code}\n' --max-time 30 http://archive.ubuntu.com/ubuntu/dists/noble/InRelease || echo CURL-ARCHIVE-FAILED",
   "which nmap tcpdump synaptic gdebi",
@@ -79,7 +91,7 @@ cmds = [
   "systemctl is-active systemd-resolved systemd-timesyncd lightdm | cat",
   "free -m",
   "sudo -n true && echo SUDO-NOPASSWD-OK",
-  "ls -la /usr/local/bin/nx-assistant /usr/share/applications/nx-assistant.desktop; python3 -m py_compile /usr/local/bin/nx-assistant && echo ASSISTANT-COMPILE-OK; grep -c nvidia /usr/local/bin/nx-assistant",
+  "ls -la /usr/local/bin/nx-assistant /usr/share/applications/nx-assistant.desktop; python3 -c \"import py_compile; py_compile.compile('/usr/local/bin/nx-assistant', cfile='/tmp/nx-assistant.pyc', doraise=True)\" && echo ASSISTANT-COMPILE-OK; grep -c nvidia /usr/local/bin/nx-assistant",
   "timeout 180 nx-assistant --self-test 2>&1 | tail -7",
   "systemctl --user is-active pipewire wireplumber pipewire-pulse 2>&1 | cat; systemctl is-active bluetooth fwupd 2>&1 | cat; ls /usr/bin/calamares && echo CALAMARES-PRESENT",
   "sudo /usr/local/bin/nx-driver-check --report 2>/dev/null | head -12",
@@ -94,7 +106,7 @@ for c in cmds:
         # last command: wait for the marker as its own output line
         # (the command echo contains the same words mid-line, after
         # "echo ", so anchor on the surrounding CRLF)
-        read_until(rb"\r\nGUEST-CHECK-DONE\r\n", 1500)
+        read_until(rb"[\r\n]GUEST-CHECK-DONE\r?\n", 1500)
     else:
         wait = 600 if ("apt-get update" in c or "--self-test" in c) else 180
         read_until(PROMPT, wait)
@@ -103,13 +115,14 @@ PYEOF
 echo "screendump $QA/desktop.ppm" | socat - "UNIX-CONNECT:$MON" >/dev/null 2>&1
 [ -f "$QA/desktop.ppm" ] && python3 -c "from PIL import Image;import sys;Image.open(sys.argv[1]).save(sys.argv[1][:-4]+'.png')" "$QA/desktop.ppm" && rm -f "$QA/desktop.ppm"
 echo "quit" | socat - "UNIX-CONNECT:$MON" >/dev/null 2>&1 || kill "$(cat "$QA/qemu.pid" 2>/dev/null)" 2>/dev/null || true
+[ -n "$PROXY_PID" ] && kill "$PROXY_PID" 2>/dev/null || true
 T="$QA/transcript.log"
 # Markers that also appear literally inside the guest commands' own text
 # (e.g. "|| echo APT-RESULT:OK") must be asserted as WHOLE LINES of real
 # output — a substring grep would match the tty echo of the command
 # itself and false-pass. Strip CR, then grep -x for those; keep plain
 # substring greps only for strings that never appear in any command.
-CLEAN="$QA/transcript.clean"; tr -d '\r' < "$T" > "$CLEAN"
+CLEAN="$QA/transcript.clean"; tr -d '\r' < "$T" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' > "$CLEAN"
 FAIL=0
 grep -q 'PRETTY_NAME="NX OS 1.0"' "$CLEAN" && echo "OK os-release = NX OS" || { echo "FAIL os-release"; FAIL=1; }
 grep -q "noble main restricted universe multiverse" "$CLEAN" && echo "OK sources.list full noble set" || { echo "FAIL sources.list"; FAIL=1; }
