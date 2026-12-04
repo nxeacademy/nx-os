@@ -33,9 +33,9 @@ jobs:
       - name: Download ISO parts from Google Drive
         run: |
           python3 -m pip install --quiet gdown
-          python3 -m gdown --id "${{ inputs.drive_part00_id }}" -O part00
-          python3 -m gdown --id "${{ inputs.drive_part01_id }}" -O part01
-          python3 -m gdown --id "${{ inputs.drive_part02_id }}" -O part02
+          python3 -m gdown "${{ inputs.drive_part00_id }}" -O part00
+          python3 -m gdown "${{ inputs.drive_part01_id }}" -O part01
+          python3 -m gdown "${{ inputs.drive_part02_id }}" -O part02
           ls -l part00 part01 part02
 
       - name: Join parts and verify SHA-256
