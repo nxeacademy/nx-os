@@ -1,18 +1,25 @@
 name: Attach Lite ISO from Drive
 
 # One-off delivery workflow (Boss's Option B, 2026-12-04):
-# this environment cannot upload >~1.1 GB in a single connection to GitHub,
-# so the verified Lite ISO travels via Google Drive and a GitHub-hosted
-# runner downloads it and attaches it to the existing v1.0.0-lite release.
+# this environment cannot upload >~1.1 GB in a single connection, so the
+# verified Lite ISO travels via Google Drive in 3 parts (<700 MB each).
+# A GitHub-hosted runner downloads the parts, joins them, verifies the
+# SHA-256, and attaches the single whole ISO to the v1.0.0-lite release.
 
 on:
   workflow_dispatch:
     inputs:
-      drive_file_id:
-        description: "Google Drive file ID of NX-OS-1.0-lite.iso (shared: anyone with link)"
+      drive_part00_id:
+        description: "Google Drive file ID of part00 (shared: anyone with link)"
+        required: true
+      drive_part01_id:
+        description: "Google Drive file ID of part01"
+        required: true
+      drive_part02_id:
+        description: "Google Drive file ID of part02"
         required: true
       expected_sha256:
-        description: "Expected SHA-256 of the ISO"
+        description: "Expected SHA-256 of the joined ISO"
         required: true
         default: "38682768261124f9388a827a7d38f74b482939fd1d26226b912f0ad863785eb5"
 
@@ -23,14 +30,18 @@ jobs:
   attach:
     runs-on: ubuntu-latest
     steps:
-      - name: Download ISO from Google Drive
+      - name: Download ISO parts from Google Drive
         run: |
           python3 -m pip install --quiet gdown
-          python3 -m gdown --id "${{ inputs.drive_file_id }}" -O NX-OS-1.0-lite.iso
-          ls -l NX-OS-1.0-lite.iso
+          python3 -m gdown --id "${{ inputs.drive_part00_id }}" -O part00
+          python3 -m gdown --id "${{ inputs.drive_part01_id }}" -O part01
+          python3 -m gdown --id "${{ inputs.drive_part02_id }}" -O part02
+          ls -l part00 part01 part02
 
-      - name: Verify SHA-256
+      - name: Join parts and verify SHA-256
         run: |
+          cat part00 part01 part02 > NX-OS-1.0-lite.iso
+          ls -l NX-OS-1.0-lite.iso
           echo "${{ inputs.expected_sha256 }}  NX-OS-1.0-lite.iso" | sha256sum -c -
 
       - name: Attach ISO to v1.0.0-lite release
