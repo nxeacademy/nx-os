@@ -100,16 +100,21 @@ cmds = [
   "ls /usr/share/applications/ | grep -iE 'synaptic|calamares|nx-'",
   "echo GUEST-CHECK-DONE",
 ]
-for c in cmds:
-    send(c)
+for i, c in enumerate(cmds):
     if c.startswith("echo GUEST"):
+        send(c)
         # last command: wait for the marker as its own output line
         # (the command echo contains the same words mid-line, after
         # "echo ", so anchor on the surrounding CRLF)
         read_until(rb"[\r\n]GUEST-CHECK-DONE\r?\n", 1500)
     else:
-        wait = 600 if ("apt-get update" in c or "--self-test" in c) else 180
-        read_until(PROMPT, wait)
+        # Deterministic pacing: append a unique end-marker to every
+        # command and wait for it as a whole output line. Prompt-based
+        # waits raced with the shell's line-editing redraws on long
+        # commands (typed-ahead input garbled the evidence order).
+        send(f"{c}; echo NXDONE-{i}")
+        wait = 600 if ("apt-get update" in c or "--self-test" in c) else 240
+        read_until(rb"[\r\n]NXDONE-" + str(i).encode() + rb"\r?\n", wait)
 print("guest commands done")
 PYEOF
 echo "screendump $QA/desktop.ppm" | socat - "UNIX-CONNECT:$MON" >/dev/null 2>&1
