@@ -1,0 +1,41 @@
+name: Attach Lite ISO from Drive
+
+# One-off delivery workflow (Boss's Option B, 2026-12-04):
+# this environment cannot upload >~1.1 GB in a single connection to GitHub,
+# so the verified Lite ISO travels via Google Drive and a GitHub-hosted
+# runner downloads it and attaches it to the existing v1.0.0-lite release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      drive_file_id:
+        description: "Google Drive file ID of NX-OS-1.0-lite.iso (shared: anyone with link)"
+        required: true
+      expected_sha256:
+        description: "Expected SHA-256 of the ISO"
+        required: true
+        default: "38682768261124f9388a827a7d38f74b482939fd1d26226b912f0ad863785eb5"
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download ISO from Google Drive
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 -m gdown --id "${{ inputs.drive_file_id }}" -O NX-OS-1.0-lite.iso
+          ls -l NX-OS-1.0-lite.iso
+
+      - name: Verify SHA-256
+        run: |
+          echo "${{ inputs.expected_sha256 }}  NX-OS-1.0-lite.iso" | sha256sum -c -
+
+      - name: Attach ISO to v1.0.0-lite release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v1.0.0-lite NX-OS-1.0-lite.iso --repo "${{ github.repository }}" --clobber
+          gh release view v1.0.0-lite --repo "${{ github.repository }}" --json assets --jq '.assets[] | {name, size, state}'
