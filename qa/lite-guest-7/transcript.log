@@ -193,4 +193,26 @@ graphical.target
 [   427.055] (II) modeset(0): Modeline "1440x900"x0.0  106.50  1440 1520 1672 1904  900 903 909 934 -hsync +vsync (55.9 kHz e)
 [   427.056] (II) modeset(0): Modeline "1280x1024"x0.0  108.00  1280 1328 1440 1688  1024 1025 1028 1066 +hsync +vsync (64.0 kHz e)
 [   427.056] (II) modeset(0): Modeline "1280x960"x0.0  108.00  1280 1376 1488 1800  960 961 964 1000 +hsync +vsync (60.0 kHz e)
+[?2004hnxos@nx-os:~$ cat /etc/apt/sources.list
+[?2004ldeb http://azure.archive.ubuntu.com/ubuntu noble main restricted universe multiverse
+deb http://azure.archive.ubuntu.com/ubuntu noble-updates main restricted universe multiverse
+deb http://azure.archive.ubuntu.com/ubuntu noble-security main restricted universe multiverse
+[?2004hnxos@nx-os:~$ which nmap tcpdump synaptic gdebi
+[?2004l/usr/bin/nmap
+/usr/bin/tcpdump
+/usr/sbin/synaptic
+/usr/bin/gdebi
+[?2004hnxos@nx-os:~$ dpkg -s cups >/dev/null 2>&1 && echo CUPS-PRESENT || echo CUPS-ABSENT-OK; which msfconsole || echo NO-METASPLOIT
+[?2004lCUPS-ABSENT-OK
+NO-METASPLOIT
+[?2004hnxos@nx-os:~$ systemctl --failed --no-legend | cat; echo FAILED-UNITS-COUNT:$(systemctl --failed --no-legend | wc -l)
+[?2004lFAILED-UNITS-COUNT:0
+[?2004hnxos@nx-os:~$ systemctl is-active systemd-resolved systemd-timesyncd lightdm | cat
+[?2004lactive
+active
+active
+[?2004hnxos@nx-os:~$ free -m
+[?2004l               total        used        free      shared  buff/cache   available
+Mem:            1966         434          65          34        1641        1532
+Swap:              0           0           0
 [?2004hnxos@nx-os:~$ 

@@ -80,7 +80,7 @@ grep -q "/usr/bin/nmap" "$T" && echo "OK nmap present" || { echo "FAIL nmap"; FA
 grep -q "NO-METASPLOIT" "$T" && echo "OK metasploit not preinstalled" || { echo "FAIL metasploit check"; FAIL=1; }
 grep -q "GUEST-CHECK-DONE" "$T" && echo "OK guest session completed" || { echo "FAIL guest session"; FAIL=1; }
 grep -q "/usr/bin/tcpdump" "$T" && echo "OK tcpdump present" || { echo "FAIL tcpdump"; FAIL=1; }
-grep -q "/usr/bin/synaptic" "$T" && echo "OK synaptic present" || { echo "FAIL synaptic"; FAIL=1; }
+grep -qE "/usr/(s?bin)/synaptic" "$T" && echo "OK synaptic present" || { echo "FAIL synaptic"; FAIL=1; }
 grep -q "CUPS-ABSENT-OK" "$T" && echo "OK cups not preinstalled" || { echo "FAIL cups check"; FAIL=1; }
 grep -q "FAILED-UNITS-COUNT:0" "$T" && echo "OK zero failed systemd units" || { echo "FAIL failed systemd units present"; FAIL=1; }
 if grep -qa "Failed to start" "$T"; then echo "FAIL boot log contains service start failures"; FAIL=1; else echo "OK no service start failures in boot log"; fi

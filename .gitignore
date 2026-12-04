@@ -1,4 +1,6 @@
-work/
 output/*.iso
+work/
+qa/*/mon.sock
+qa/*/serial.sock
 qa/*/qemu.pid
-__pycache__/
+qa/*/*.ppm

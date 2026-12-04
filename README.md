@@ -17,6 +17,21 @@ its own full desktop theme, and hardware drivers that detect themselves.
   and which are recommended. It never installs anything without your say-so
   (`sudo nx-driver-check --install`).
 
+## NX OS Lite — v1.0.0-lite (released)
+
+The light edition for older PCs: XFCE + LightDM with the full NX identity,
+the same driver auto-detection stack, only **nmap + tcpdump** preinstalled
+(Metasploit is an on-demand NX Welcome module, never preinstalled), no CUPS
+(on demand via NX Driver Check), and full APT (noble main/restricted/
+universe/multiverse + updates + security) with Synaptic, Software & Updates
+and GDebi for GUI installs. ISO ~1.4 GB, runs in 2 GB RAM (~430 MB used at
+the idle desktop in verification).
+
+- **Download:** GitHub Releases — tag `v1.0.0-lite`
+- **Spec:** `LITE.md` · **Build & verification report:** `BUILD_LITE.md`
+- **Verification:** two consecutive clean QEMU cycles (boot + in-guest
+  checks, zero failed systemd units) — evidence under `qa/` (cycles 7–8).
+
 ## Build it yourself
 ```bash
 sudo ./build.sh          # slim profile: bootable, QEMU-verified in CI-sized VMs
