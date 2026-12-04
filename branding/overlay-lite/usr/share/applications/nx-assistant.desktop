@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NX Assistant
+Comment=Built-in AI assistant of NX OS — powered by NVIDIA AI, use any NVIDIA model live
+Exec=/usr/local/bin/nx-assistant
+Icon=nx-assistant
+Terminal=false
+Categories=Utility;AI;
+Keywords=ai;assistant;chat;nvidia;

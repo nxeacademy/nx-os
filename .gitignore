@@ -1,6 +1,9 @@
 output/*.iso
+output/*.part*
+output/lite-parts/
 work/
 qa/*/mon.sock
 qa/*/serial.sock
 qa/*/qemu.pid
 qa/*/*.ppm
+__pycache__/

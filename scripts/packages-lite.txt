@@ -33,3 +33,4 @@ gdebi
 calamares
 calamares-settings-ubuntu-common
 language-pack-en
+python3-gi

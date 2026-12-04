@@ -6,7 +6,7 @@ cp -a branding/overlay/. "$ROOTFS/"
 # Lite profile: XFCE/LightDM layer on top of the shared NX pack (slim/full untouched)
 if [ "$PROFILE" = lite ]; then
   cp -a branding/overlay-lite/. "$ROOTFS/"
-  chmod +x "$ROOTFS/usr/local/bin/nx-driver-check" "$ROOTFS/usr/local/bin/nx-welcome" "$ROOTFS/usr/local/bin/nx-install-metasploit" 2>/dev/null || true
+  chmod +x "$ROOTFS/usr/local/bin/nx-driver-check" "$ROOTFS/usr/local/bin/nx-welcome" "$ROOTFS/usr/local/bin/nx-install-metasploit" "$ROOTFS/usr/local/bin/nx-assistant" 2>/dev/null || true
   # Calamares: use the NX branding component instead of the Ubuntu one
   if [ -f "$ROOTFS/etc/calamares/settings.conf" ]; then
     sed -i 's|^branding:.*|branding: nx|' "$ROOTFS/etc/calamares/settings.conf"
@@ -16,6 +16,19 @@ if [ "$PROFILE" = lite ]; then
   mkdir -p "$ROOTFS/etc/X11"
   echo "/usr/sbin/lightdm" > "$ROOTFS/etc/X11/default-display-manager"
   echo "lite layer applied (XFCE/LightDM/Calamares-NX)"
+fi
+# Network fix guard (v1.1, root cause in overlay-lite/etc/netplan/):
+# without a netplan renderer file, netplan.io's 10-globally-managed-devices
+# leaves wired ethernet UNMANAGED in NetworkManager -> no DHCP -> no DNS.
+# The overlay ships 01-network-manager-all.yaml; enforce it here too so a
+# recovered/rebuilt rootfs can never silently lose it again.
+if [ "$PROFILE" = lite ]; then
+  mkdir -p "$ROOTFS/etc/netplan"
+  if [ ! -f "$ROOTFS/etc/netplan/01-network-manager-all.yaml" ]; then
+    printf '# Let NetworkManager manage all devices on this system\nnetwork:\n  version: 2\n  renderer: NetworkManager\n' > "$ROOTFS/etc/netplan/01-network-manager-all.yaml"
+    echo "netplan NM renderer file restored by stage-02 guard"
+  fi
+  chmod 600 "$ROOTFS/etc/netplan/01-network-manager-all.yaml" 2>/dev/null || true
 fi
 # Casper FLAVOUR guard (see 01-build-rootfs-lite.sh): without FLAVOUR set,
 # casper renames the live user/host from .disk/info's first word ("NX").

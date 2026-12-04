@@ -1,0 +1,14 @@
+# NX OS Lite: let NetworkManager manage ALL network devices.
+#
+# Root-cause fix (v1.1, 2026-12-04): netplan.io ships
+# /usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf with
+# "unmanaged-devices=*,except:type:wifi,..." which applies whenever there
+# is NO netplan configuration. Stock Ubuntu desktops get this file (with
+# renderer: NetworkManager) from the installer; our debootstrap-built
+# rootfs never did, so wired ethernet stayed "unmanaged" in
+# NetworkManager, never came up, got no DHCP lease and no DNS — every
+# name lookup in the live session failed ("Temporary failure resolving")
+# even though systemd-resolved and the sources list were correct.
+network:
+  version: 2
+  renderer: NetworkManager

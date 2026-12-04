@@ -1,0 +1,634 @@
+#!/usr/bin/env python3
+# NX Assistant 1.1 — the built-in AI assistant of NX OS Lite.
+#
+# Talks to NVIDIA's OpenAI-compatible API (https://integrate.api.nvidia.com/v1)
+# with the USER'S OWN API key. No key is shipped in the image and the key is
+# never logged. The model list is fetched live from GET /v1/models, so every
+# model NVIDIA offers right now is usable. Chat completions stream token by
+# token (SSE). The assistant may suggest shell/apt commands as copyable text
+# only — this program contains NO shell execution of model output, by design.
+#
+# Structure: the core (config, HTTP client, SSE parsing) is stdlib-only and
+# importable without a display; GTK is imported lazily inside run_gui().
+# `nx-assistant --self-test` exercises the core against a LOCAL MOCK server
+# (never the real NVIDIA API) and prints PASS lines — used by the build QA.
+import json
+import os
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+APP_NAME = "NX Assistant"
+APP_VERSION = "1.1"
+ABOUT_LINE = "NX Assistant 1.1 — part of NX OS Lite"
+DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
+DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+SYSTEM_PROMPT = (
+    "You are NX Assistant, the built-in AI assistant of NX OS Lite (a light "
+    "Linux OS based on Ubuntu 24.04 with the XFCE desktop). Help the user "
+    "with their computer, Linux, and general questions. When a terminal "
+    "command would help, present it as plain copyable text in a code block "
+    "and briefly explain what it does; the user runs commands themselves — "
+    "you cannot and must not claim to execute anything. Prefer apt commands "
+    "from the Ubuntu noble repositories, which are fully enabled."
+)
+CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".config", "nx-assistant")
+CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
+MODELS_CACHE_PATH = os.path.join(CONFIG_DIR, "models_cache.json")
+REQUEST_TIMEOUT = 90  # seconds, per HTTP request / stream read
+
+
+class AuthError(Exception):
+    """HTTP 401 — invalid API key. Never retried."""
+
+
+class ApiError(Exception):
+    """Any other API/transport failure, already in plain language."""
+
+
+# --------------------------------------------------------------------------
+# Config: ~/.config/nx-assistant/config.json, file mode 0600, dir mode 0700.
+# --------------------------------------------------------------------------
+
+def base_url():
+    return os.environ.get("NX_ASSISTANT_BASE_URL") or DEFAULT_BASE_URL
+
+
+def load_config():
+    cfg = {}
+    try:
+        with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
+            cfg = json.load(fh)
+    except (OSError, ValueError):
+        cfg = {}
+    if os.environ.get("NVIDIA_API_KEY"):
+        cfg["api_key"] = os.environ["NVIDIA_API_KEY"]
+    return cfg
+
+
+def save_config(cfg):
+    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(CONFIG_DIR, 0o700)
+    except OSError:
+        pass
+    tmp = CONFIG_PATH + ".tmp"
+    # Create with 0600 from the start so the key is never world-readable.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, indent=2)
+    os.replace(tmp, CONFIG_PATH)
+    os.chmod(CONFIG_PATH, 0o600)
+
+
+def get_api_key():
+    return (load_config().get("api_key") or "").strip()
+
+
+# --------------------------------------------------------------------------
+# Model list: GET /v1/models — the live, realtime catalogue.
+# --------------------------------------------------------------------------
+
+def _request(method, path, api_key, body=None, stream=False, timeout=REQUEST_TIMEOUT):
+    url = base_url().rstrip("/") + path
+    data = None
+    headers = {"Accept": "application/json"}
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    if stream:
+        headers["Accept"] = "text/event-stream"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def parse_models(payload):
+    """Extract the sorted model-id list from a /v1/models response body."""
+    ids = []
+    for item in payload.get("data", []):
+        mid = item.get("id")
+        if mid:
+            ids.append(mid)
+    return sorted(set(ids))
+
+
+def fetch_models(api_key):
+    """Live model list from the API. Raises AuthError / ApiError."""
+    try:
+        with _request("GET", "/models", api_key) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            raise AuthError("Invalid API key (NVIDIA returned 401). "
+                            "Check the key in Settings.")
+        raise ApiError("Model list request failed: HTTP %d." % exc.code)
+    except (urllib.error.URLError, OSError) as exc:
+        raise ApiError("No network connection — could not reach NVIDIA (%s)."
+                       % getattr(exc, "reason", exc))
+    models = parse_models(payload)
+    if models:
+        save_models_cache(models)
+    return models
+
+
+def save_models_cache(models):
+    try:
+        os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
+        with open(MODELS_CACHE_PATH, "w", encoding="utf-8") as fh:
+            json.dump({"models": models}, fh)
+    except OSError:
+        pass
+
+
+def load_models_cache():
+    try:
+        with open(MODELS_CACHE_PATH, "r", encoding="utf-8") as fh:
+            return json.load(fh).get("models", [])
+    except (OSError, ValueError):
+        return []
+
+
+# --------------------------------------------------------------------------
+# Chat: POST /v1/chat/completions with stream=true (SSE).
+# --------------------------------------------------------------------------
+
+def parse_sse_line(line):
+    """Return the token text carried by one SSE line, or None."""
+    line = line.strip()
+    if not line.startswith("data:"):
+        return None
+    data = line[5:].strip()
+    if not data or data == "[DONE]":
+        return None
+    try:
+        chunk = json.loads(data)
+    except ValueError:
+        return None
+    try:
+        delta = chunk["choices"][0].get("delta") or {}
+        return delta.get("content") or None
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def stream_chat(api_key, model, messages, on_token, stop_event):
+    """Stream one chat completion.
+
+    on_token(text) is called for every token. stop_event (threading.Event)
+    aborts the stream promptly when set. Returns the full reply text.
+    Retries 429/5xx up to 2 times with backoff; 401 raises AuthError at once.
+    """
+    body = {"model": model, "messages": messages, "stream": True,
+            "temperature": 0.6, "max_tokens": 2048}
+    last_error = None
+    for attempt in range(3):  # 1 try + up to 2 retries
+        try:
+            full = []
+            with _request("POST", "/chat/completions", api_key,
+                          body=body, stream=True) as resp:
+                for raw in resp:
+                    if stop_event is not None and stop_event.is_set():
+                        break
+                    token = parse_sse_line(raw.decode("utf-8", "replace"))
+                    if token:
+                        full.append(token)
+                        if on_token is not None:
+                            on_token(token)
+            return "".join(full)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                raise AuthError("Invalid API key (NVIDIA returned 401). "
+                                "Check the key in Settings.")
+            last_error = ApiError("NVIDIA API error: HTTP %d." % exc.code)
+            if exc.code not in (429, 500, 502, 503, 504):
+                raise last_error
+        except (urllib.error.URLError, OSError) as exc:
+            last_error = ApiError("Network problem while contacting NVIDIA "
+                                  "(%s)." % getattr(exc, "reason", exc))
+        if attempt < 2:
+            time.sleep(1.5 * (attempt + 1))  # backoff: 1.5s, then 3s
+    raise last_error
+
+
+# --------------------------------------------------------------------------
+# Self-test: local MOCK OpenAI-compatible server — never the real API.
+# --------------------------------------------------------------------------
+
+def _run_self_test():
+    import tempfile
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    stats = {"chat_requests": 0, "model_requests": 0}
+
+    class MockHandler(BaseHTTPRequestHandler):
+        def log_message(self, *args):  # keep test output clean
+            pass
+
+        def _auth_ok(self):
+            return self.headers.get("Authorization") == "Bearer test-key-123"
+
+        def do_GET(self):
+            if self.path == "/v1/models":
+                stats["model_requests"] += 1
+                if not self._auth_ok():
+                    self.send_response(401); self.end_headers(); return
+                body = json.dumps({"data": [
+                    {"id": "nvidia/nemotron-3-ultra-550b-a55b"},
+                    {"id": "meta/llama-3.3-70b-instruct"},
+                    {"id": "mock/slow-model"},
+                ]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(404); self.end_headers()
+
+        def do_POST(self):
+            if self.path != "/v1/chat/completions":
+                self.send_response(404); self.end_headers(); return
+            stats["chat_requests"] += 1
+            if not self._auth_ok():
+                self.send_response(401); self.end_headers(); return
+            length = int(self.headers.get("Content-Length") or 0)
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            if payload.get("model") == "mock/slow-model":
+                words = ["tok%d " % i for i in range(50)]
+                delay = 0.15
+            else:
+                words = ["Hello", " from", " NX", " mock", "!"]
+                delay = 0.0
+            for word in words:
+                chunk = {"choices": [{"delta": {"content": word}}]}
+                try:
+                    self.wfile.write(("data: %s\n\n" % json.dumps(chunk)).encode())
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    break  # client stopped the stream — that is the point
+                if delay:
+                    time.sleep(delay)
+            try:
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), MockHandler)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    os.environ["NX_ASSISTANT_BASE_URL"] = "http://127.0.0.1:%d/v1" % port
+
+    failures = []
+
+    def check(name, fn):
+        try:
+            fn()
+            print("PASS: %s" % name)
+        except Exception as exc:  # noqa: BLE001 — report and continue
+            failures.append(name)
+            print("FAIL: %s (%s)" % (name, exc))
+
+    # Isolate config in a temp HOME so the test never touches real settings.
+    tmp_home = tempfile.mkdtemp(prefix="nx-assistant-test-")
+    os.environ["HOME"] = tmp_home
+    global CONFIG_DIR, CONFIG_PATH, MODELS_CACHE_PATH
+    CONFIG_DIR = os.path.join(tmp_home, ".config", "nx-assistant")
+    CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
+    MODELS_CACHE_PATH = os.path.join(CONFIG_DIR, "models_cache.json")
+
+    def t_config():
+        save_config({"api_key": "test-key-123", "model": DEFAULT_MODEL})
+        mode = os.stat(CONFIG_PATH).st_mode & 0o777
+        assert mode == 0o600, "config mode is %o, expected 600" % mode
+        assert get_api_key() == "test-key-123", "saved key did not load back"
+
+    def t_models():
+        models = fetch_models("test-key-123")
+        assert "meta/llama-3.3-70b-instruct" in models, models
+        assert "nvidia/nemotron-3-ultra-550b-a55b" in models, models
+        assert load_models_cache() == models, "model cache mismatch"
+
+    def t_sse():
+        got = []
+        full = stream_chat("test-key-123", "meta/llama-3.3-70b-instruct",
+                           [{"role": "user", "content": "hi"}],
+                           got.append, threading.Event())
+        assert "".join(got) == "Hello from NX mock!", got
+        assert full == "Hello from NX mock!", full
+
+    def t_stop():
+        got = []
+        stop = threading.Event()
+        timer = threading.Timer(0.45, stop.set)  # ~3 tokens into the stream
+        timer.start()
+        stream_chat("test-key-123", "mock/slow-model",
+                    [{"role": "user", "content": "hi"}], got.append, stop)
+        timer.cancel()
+        assert 0 < len(got) < 50, "stop did not cut the stream (%d tokens)" % len(got)
+
+    def t_401_not_retried():
+        before = stats["chat_requests"]
+        try:
+            stream_chat("wrong-key", "meta/llama-3.3-70b-instruct",
+                        [{"role": "user", "content": "hi"}],
+                        lambda tok: None, threading.Event())
+        except AuthError:
+            pass
+        else:
+            raise AssertionError("401 did not raise AuthError")
+        assert stats["chat_requests"] - before == 1, \
+            "401 was retried (%d requests)" % (stats["chat_requests"] - before)
+
+    check("config save/load with 0600 permissions", t_config)
+    check("model-list parsing (live fetch + cache)", t_models)
+    check("SSE stream parsing", t_sse)
+    check("stream Stop actually stops", t_stop)
+    check("401 handling (AuthError, never retried)", t_401_not_retried)
+
+    server.shutdown()
+    if failures:
+        print("SELF-TEST: FAIL (%d failed)" % len(failures))
+        return 1
+    print("SELF-TEST: PASS")
+    return 0
+
+
+# --------------------------------------------------------------------------
+# GUI (GTK 3). GTK is imported here only, so the core and --self-test work
+# on a headless machine.
+# --------------------------------------------------------------------------
+
+NX_CSS = b"""
+window, dialog { background-color: #0b1026; color: #e8e9f5; }
+headerbar { background: #141b3d; color: #ffffff; border-bottom: 2px solid #7c5cff; }
+headerbar button { background: #1d2650; color: #e8e9f5; border: 1px solid #7c5cff; }
+button { background: #1d2650; color: #e8e9f5; border: 1px solid #3a4480; border-radius: 6px; padding: 4px 10px; }
+button:hover { border-color: #7c5cff; }
+button.suggested-action { background: #7c5cff; color: #ffffff; }
+entry, textview, textview text { background: #11173a; color: #e8e9f5; }
+label.status { color: #aab0d8; }
+"""
+
+
+def run_gui():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    cfg = load_config()
+
+    win = Gtk.Window(title="%s %s" % (APP_NAME, APP_VERSION))
+    win.set_default_size(760, 560)
+    win.connect("destroy", Gtk.main_quit)
+
+    css = Gtk.CssProvider()
+    css.load_from_data(NX_CSS)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    header = Gtk.HeaderBar()
+    header.set_show_close_button(True)
+    header.props.title = APP_NAME
+    header.props.subtitle = "Powered by NVIDIA AI"
+    win.set_titlebar(header)
+
+    settings_btn = Gtk.Button(label="Settings")
+    header.pack_end(settings_btn)
+    about_btn = Gtk.Button(label="About")
+    header.pack_end(about_btn)
+
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    root.set_border_width(8)
+    win.add(root)
+
+    # Model row: searchable model picker + refresh.
+    model_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    root.pack_start(model_row, False, False, 0)
+    model_row.pack_start(Gtk.Label(label="Model:"), False, False, 0)
+    completion = Gtk.EntryCompletion()
+    completion.set_text_column(0)
+    completion.set_inline_completion(False)
+    completion.set_popup_completion(True)
+    model_store = Gtk.ListStore(str)
+    completion.set_model(model_store)
+    model_entry = Gtk.Entry()
+    model_entry.set_completion(completion)
+    model_entry.set_text(cfg.get("model") or DEFAULT_MODEL)
+    model_entry.set_placeholder_text("Type to search all NVIDIA models…")
+    model_row.pack_start(model_entry, True, True, 0)
+    refresh_btn = Gtk.Button(label="↻ Refresh models")
+    model_row.pack_start(refresh_btn, False, False, 0)
+
+    def set_models(models):
+        model_store.clear()
+        for mid in models:
+            model_store.append([mid])
+        if not model_entry.get_text() and models:
+            model_entry.set_text(models[0])
+
+    cached = load_models_cache()
+    set_models(cached if cached else [DEFAULT_MODEL])
+
+    # Chat view.
+    chat_buf = Gtk.TextBuffer()
+    chat_view = Gtk.TextView(buffer=chat_buf)
+    chat_view.set_editable(False)
+    chat_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+    chat_scroll = Gtk.ScrolledWindow()
+    chat_scroll.add(chat_view)
+    root.pack_start(chat_scroll, True, True, 0)
+
+    def append_text(text):
+        chat_buf.insert(chat_buf.get_end_iter(), text)
+        chat_view.scroll_to_iter(chat_buf.get_end_iter(), 0.0, False, 0, 0)
+        return False
+
+    # Status line — errors are always surfaced here, never silent.
+    status = Gtk.Label(label="Enter your NVIDIA API key in Settings to begin.")
+    status.get_style_context().add_class("status")
+    status.set_line_wrap(True)
+    status.set_xalign(0)
+    root.pack_start(status, False, False, 0)
+
+    def set_status(text):
+        GLib.idle_add(status.set_text, text)
+        return False
+
+    # Input row.
+    input_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    root.pack_start(input_row, False, False, 0)
+    input_buf = Gtk.TextBuffer()
+    input_view = Gtk.TextView(buffer=input_buf)
+    input_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+    input_scroll = Gtk.ScrolledWindow()
+    input_scroll.set_min_content_height(56)
+    input_scroll.add(input_view)
+    input_row.pack_start(input_scroll, True, True, 0)
+    btn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    input_row.pack_start(btn_box, False, False, 0)
+    send_btn = Gtk.Button(label="Send")
+    send_btn.get_style_context().add_class("suggested-action")
+    btn_box.pack_start(send_btn, False, False, 0)
+    stop_btn = Gtk.Button(label="Stop")
+    stop_btn.set_sensitive(False)
+    btn_box.pack_start(stop_btn, False, False, 0)
+    clear_btn = Gtk.Button(label="Clear")
+    btn_box.pack_start(clear_btn, False, False, 0)
+
+    history = []  # [{"role": ..., "content": ...}] without the system prompt
+    state = {"stop": None, "busy": False}
+
+    def refresh_models():
+        key = get_api_key()
+        if not key:
+            set_status("No API key yet — open Settings and paste your NVIDIA API key.")
+            return
+
+        def work():
+            try:
+                models = fetch_models(key)
+                GLib.idle_add(set_models, models)
+                set_status("Model list updated: %d models available from NVIDIA right now."
+                           % len(models))
+            except (AuthError, ApiError) as exc:
+                set_status(str(exc))
+        threading.Thread(target=work, daemon=True).start()
+
+    def open_settings():
+        dialog = Gtk.Dialog(title="NX Assistant Settings", parent=win, flags=0)
+        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                           Gtk.STOCK_SAVE, Gtk.ResponseType.OK)
+        box = dialog.get_content_area()
+        box.set_spacing(6)
+        box.set_border_width(10)
+        box.add(Gtk.Label(label="Your NVIDIA API key (from build.nvidia.com).\n"
+                                "It is stored only on this computer, in\n"
+                                "~/.config/nx-assistant/config.json (permissions 0600)."))
+        key_entry = Gtk.Entry()
+        key_entry.set_visibility(False)
+        key_entry.set_text(cfg.get("api_key") or "")
+        key_entry.set_width_chars(48)
+        box.add(key_entry)
+        dialog.show_all()
+        if dialog.run() == Gtk.ResponseType.OK:
+            cfg["api_key"] = key_entry.get_text().strip()
+            cfg["model"] = model_entry.get_text().strip() or DEFAULT_MODEL
+            save_config(cfg)
+            set_status("Settings saved. Fetching the live model list…")
+            refresh_models()
+        dialog.destroy()
+
+    def open_about():
+        dialog = Gtk.MessageDialog(parent=win, flags=0,
+                                   type=Gtk.MessageType.INFO,
+                                   buttons=Gtk.ButtonsType.OK,
+                                   text=ABOUT_LINE)
+        dialog.format_secondary_text(
+            "Ask anything — answers stream in live from NVIDIA's API.\n"
+            "Commands it suggests are copyable text only; NX Assistant "
+            "never runs commands itself.")
+        dialog.run()
+        dialog.destroy()
+
+    def send_message():
+        if state["busy"]:
+            return
+        key = get_api_key()
+        text = input_buf.get_text(input_buf.get_start_iter(),
+                                   input_buf.get_end_iter(), True).strip()
+        if not text:
+            return
+        if not key:
+            set_status("No API key yet — open Settings and paste your NVIDIA API key first.")
+            return
+        model = model_entry.get_text().strip() or DEFAULT_MODEL
+        input_buf.set_text("")
+        GLib.idle_add(append_text, "\n\nYou: %s\n\n%s: " % (text, APP_NAME))
+        history.append({"role": "user", "content": text})
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}] + list(history)
+        stop_event = threading.Event()
+        state["stop"] = stop_event
+        state["busy"] = True
+        send_btn.set_sensitive(False)
+        stop_btn.set_sensitive(True)
+        set_status("Contacting %s…" % model)
+
+        def work():
+            got_any = []
+
+            def on_token(tok):
+                got_any.append(tok)
+                GLib.idle_add(append_text, tok)
+
+            try:
+                full = stream_chat(key, model, messages, on_token, stop_event)
+                if full:
+                    history.append({"role": "assistant", "content": full})
+                if stop_event.is_set():
+                    set_status("Stopped.")
+                elif full:
+                    set_status("Done.")
+                else:
+                    set_status("The model returned an empty reply. Try again.")
+            except (AuthError, ApiError) as exc:
+                GLib.idle_add(append_text, "\n[Error: %s]" % exc)
+                set_status(str(exc))
+            finally:
+                state["busy"] = False
+                GLib.idle_add(send_btn.set_sensitive, True)
+                GLib.idle_add(stop_btn.set_sensitive, False)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def stop_stream():
+        if state["stop"] is not None:
+            state["stop"].set()
+            set_status("Stopping…")
+
+    def clear_chat():
+        history.clear()
+        chat_buf.set_text("")
+        set_status("Conversation cleared.")
+
+    settings_btn.connect("clicked", lambda *_: open_settings())
+    about_btn.connect("clicked", lambda *_: open_about())
+    refresh_btn.connect("clicked", lambda *_: refresh_models())
+    send_btn.connect("clicked", lambda *_: send_message())
+    stop_btn.connect("clicked", lambda *_: stop_stream())
+    clear_btn.connect("clicked", lambda *_: clear_chat())
+    def on_input_key(_widget, event):
+        if (event.state & Gdk.ModifierType.CONTROL_MASK) and \
+                event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            send_message()
+            return True
+        return False
+
+    input_view.connect("key-press-event", on_input_key)
+
+    win.show_all()
+    if get_api_key():
+        refresh_models()
+    Gtk.main()
+    return 0
+
+
+def main(argv):
+    if "--self-test" in argv:
+        return _run_self_test()
+    if "--version" in argv:
+        print(ABOUT_LINE)
+        return 0
+    return run_gui()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

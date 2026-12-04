@@ -9,6 +9,9 @@ Simple. Fast. Yours. — the light edition: XFCE desktop, NX theme, runs on 2 GB
 • Install anything: Synaptic Package Manager (GUI) or 'sudo apt install <name>'.
   Full Ubuntu repositories are enabled (main, restricted, universe, multiverse).
 • Printer support is on-demand: plug in a printer and NX Driver Check offers it.
+• NEW in 1.1: 'NX Assistant' — a built-in AI assistant powered by NVIDIA AI.
+  Open it from the applications menu, add your own NVIDIA API key
+  (build.nvidia.com) in its Settings, and chat with any NVIDIA model live.
 
 SECURITY TOOLS (preinstalled): nmap, tcpdump.
 Authorized testing only — use them solely on systems you own or have explicit
@@ -23,12 +26,14 @@ if command -v zenity >/dev/null && [ -n "${DISPLAY:-}" ]; then
       --text="Simple. Fast. Yours. — choose an action:" --hide-header \
       --column="Action" \
       "About NX OS Lite" \
+      "Open NX Assistant (AI, by NVIDIA)" \
       "Install Metasploit (optional, on-demand)" \
       "Install printer support (on-demand)" \
       "Run NX Driver Check" \
       "Close" 2>/dev/null) || break
     case "$CHOICE" in
       "About NX OS Lite") zenity --info --title="About NX OS Lite" --width=520 --text="$INFO" 2>/dev/null ;;
+      "Open NX Assistant (AI, by NVIDIA)") /usr/local/bin/nx-assistant >/dev/null 2>&1 & ;;
       "Install Metasploit (optional, on-demand)")
         TERMCMD=""
         for t in xfce4-terminal gnome-terminal xterm; do command -v "$t" >/dev/null && { TERMCMD="$t"; break; }; done

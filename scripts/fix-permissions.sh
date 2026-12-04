@@ -27,6 +27,11 @@ find "$ROOTFS" -group nogroup -type f -perm /u=x -exec chmod 755 {} + 2>/dev/nul
 find "$ROOTFS" -group nogroup -type f ! -perm /u=x -exec chmod 644 {} + 2>/dev/null || true
 find "$ROOTFS" -group nogroup ! -type l -exec chgrp root {} + 2>/dev/null || true
 find "$ROOTFS" -group nogroup -type l -exec chgrp -h root {} + 2>/dev/null || true
+# Netplan configs must stay root-only (netplan refuses/warns on open perms).
+if [ -d "$ROOTFS/etc/netplan" ]; then
+  find "$ROOTFS/etc/netplan" -name '*.yaml' -exec chgrp root {} + 2>/dev/null || true
+  find "$ROOTFS/etc/netplan" -name '*.yaml' -exec chmod 600 {} + 2>/dev/null || true
+fi
 # Top-level system dirs must always be world-traversable.
 chmod 755 "$ROOTFS" "$ROOTFS/etc" "$ROOTFS/usr" "$ROOTFS/var" "$ROOTFS/opt" 2>/dev/null || true
 chgrp root "$ROOTFS" "$ROOTFS/etc" "$ROOTFS/usr" "$ROOTFS/boot" 2>/dev/null || true

@@ -54,19 +54,30 @@ cmds = [
   "systemctl is-enabled lightdm 2>&1; systemctl is-active lightdm 2>&1; ls -la /etc/systemd/system/display-manager.service 2>&1; systemctl get-default",
   "ls /var/log/lightdm/ 2>/dev/null; tail -5 /var/log/Xorg.0.log 2>/dev/null | cat",
   "cat /etc/apt/sources.list",
+  "ip -brief addr; ip route; nmcli -t -f STATE,CONNECTIVITY general; nmcli device status | cat",
+  "cat /etc/resolv.conf; ls -la /etc/resolv.conf; resolvectl status 2>&1 | head -25",
+  "getent hosts archive.ubuntu.com && echo DNS-RESOLUTION-OK || echo DNS-RESOLUTION-FAILED; getent hosts azure.archive.ubuntu.com && echo DNS-AZURE-OK || echo DNS-AZURE-FAILED",
+  "resolvectl query archive.ubuntu.com 2>&1 | head -4; timedatectl | grep -i synchronized",
+  "sudo apt-get update > /tmp/apt.log 2>&1; echo APT-EXIT:$?; echo APT-FETCH-FAILURES:$(grep -c 'Failed to fetch' /tmp/apt.log); grep -q 'Failed to fetch' /tmp/apt.log && echo APT-RESULT:FAIL || echo APT-RESULT:OK; tail -3 /tmp/apt.log",
   "which nmap tcpdump synaptic gdebi",
   "dpkg -s cups >/dev/null 2>&1 && echo CUPS-PRESENT || echo CUPS-ABSENT-OK; which msfconsole || echo NO-METASPLOIT",
   "systemctl --failed --no-legend | cat; echo FAILED-UNITS-COUNT:$(systemctl --failed --no-legend | wc -l)",
   "systemctl is-active systemd-resolved systemd-timesyncd lightdm | cat",
   "free -m",
   "sudo -n true && echo SUDO-NOPASSWD-OK",
-  "timeout 120 sudo apt-get update 2>&1 | tail -4; echo APT-UPDATE-EXIT:$?",
+  "ls -la /usr/local/bin/nx-assistant /usr/share/applications/nx-assistant.desktop; python3 -m py_compile /usr/local/bin/nx-assistant && echo ASSISTANT-COMPILE-OK; grep -c nvidia /usr/local/bin/nx-assistant",
+  "timeout 180 nx-assistant --self-test 2>&1 | tail -7",
+  "systemctl --user is-active pipewire wireplumber pipewire-pulse 2>&1 | cat; systemctl is-active bluetooth fwupd 2>&1 | cat; ls /usr/bin/calamares && echo CALAMARES-PRESENT",
+  "sudo /usr/local/bin/nx-driver-check --report 2>/dev/null | head -12",
+  "journalctl -p err -b --no-pager 2>/dev/null | head -30; echo JOURNAL-ERR-LINES:$(journalctl -p err -b --no-pager 2>/dev/null | wc -l)",
+  "sudo dmesg 2>/dev/null | grep -iE 'firmware.*(fail|missing|not found)' | head -5; echo DMESG-FW-CHECK-DONE",
   "ls /usr/share/applications/ | grep -iE 'synaptic|calamares|nx-'",
   "echo GUEST-CHECK-DONE",
 ]
 for c in cmds:
     send(c)
-    read_until(rb"GUEST-CHECK-DONE" if c.startswith("echo GUEST") else rb"\\$ ", 180)
+    wait = 600 if ("apt-get update" in c or "--self-test" in c) else 180
+    read_until(rb"GUEST-CHECK-DONE" if c.startswith("echo GUEST") else rb"\\$ ", wait)
 print("guest commands done")
 PYEOF
 echo "screendump $QA/desktop.ppm" | socat - "UNIX-CONNECT:$MON" >/dev/null 2>&1
@@ -83,6 +94,11 @@ grep -q "/usr/bin/tcpdump" "$T" && echo "OK tcpdump present" || { echo "FAIL tcp
 grep -qE "/usr/(s?bin)/synaptic" "$T" && echo "OK synaptic present" || { echo "FAIL synaptic"; FAIL=1; }
 grep -q "CUPS-ABSENT-OK" "$T" && echo "OK cups not preinstalled" || { echo "FAIL cups check"; FAIL=1; }
 grep -q "FAILED-UNITS-COUNT:0" "$T" && echo "OK zero failed systemd units" || { echo "FAIL failed systemd units present"; FAIL=1; }
+grep -q "DNS-RESOLUTION-OK" "$T" && echo "OK DNS resolution works in guest" || { echo "FAIL DNS resolution in guest"; FAIL=1; }
+grep -q "APT-RESULT:OK" "$T" && echo "OK apt-get update completed in guest" || { echo "FAIL apt-get update in guest"; FAIL=1; }
+grep -q "ASSISTANT-COMPILE-OK" "$T" && echo "OK nx-assistant compiles" || { echo "FAIL nx-assistant compile"; FAIL=1; }
+grep -q "SELF-TEST: PASS" "$T" && echo "OK nx-assistant self-test passed in guest" || { echo "FAIL nx-assistant self-test in guest"; FAIL=1; }
+grep -q "CALAMARES-PRESENT" "$T" && echo "OK calamares present" || { echo "FAIL calamares missing"; FAIL=1; }
 if grep -qa "Failed to start" "$T"; then echo "FAIL boot log contains service start failures"; FAIL=1; else echo "OK no service start failures in boot log"; fi
 [ "$FAIL" = 0 ] && echo "LITE GUEST CHECK $CYCLE: PASS" || echo "LITE GUEST CHECK $CYCLE: FAIL (see $T)"
 exit $FAIL
